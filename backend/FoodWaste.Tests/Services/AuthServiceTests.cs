@@ -35,6 +35,24 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task ChangePasswordAsync_RequiresOldPassword_AndRevokesSessions()
+    {
+        await using var dbContext = CreateContext();
+        var service = new AuthService(dbContext);
+        var user = await service.RegisterAsync("Customer User", "customer@example.com", "Abcd1234!", "5550001111", "Customer");
+        await new RefreshTokenService(dbContext).IssueAsync(user.UserId, "test", "127.0.0.1");
+
+        var wrong = await service.ChangePasswordAsync(user.UserId, "yanlis", "Yeni1234!");
+        var correct = await service.ChangePasswordAsync(user.UserId, "Abcd1234!", "Yeni1234!");
+
+        Assert.False(wrong.IsSuccess);
+        Assert.True(correct.IsSuccess);
+        Assert.True((await service.LoginAsync("customer@example.com", "Yeni1234!")).IsSuccess);
+        Assert.False((await service.LoginAsync("customer@example.com", "Abcd1234!")).IsSuccess);
+        Assert.All(await dbContext.RefreshTokens.ToListAsync(), x => Assert.NotNull(x.RevokedAt));
+    }
+
+    [Fact]
     public async Task LoginAsync_InactiveUser_ReturnsFailure()
     {
         await using var dbContext = CreateContext();

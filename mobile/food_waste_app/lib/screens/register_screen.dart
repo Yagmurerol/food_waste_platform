@@ -83,6 +83,13 @@ class _RegisterScreenState extends State<RegisterScreen>
         role: isCustomer ? 'Customer' : 'Seller',
       );
 
+      // Satici hesabi admin onayindan sonra acilir; sunucu o zamana kadar oturum vermez.
+      if (auth.token.isEmpty) {
+        if (!mounted) return;
+        _showMessage('Kaydiniz alindi. Hesabiniz onaylaninca giris yapabilirsiniz.');
+        return;
+      }
+
       await AppState.setUser(auth);
 
       if (!mounted) return;

@@ -86,4 +86,36 @@ public class AuthService(FoodWasteDbContext dbContext) : IAuthService
 
         return new AuthResult(true, null, user.Id, user.FullName, user.Email, user.Role.ToString());
     }
+    public async Task<AuthResult> ChangePasswordAsync(int userId, string oldPassword, string newPassword, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6)
+        {
+            return new AuthResult(false, "Yeni sifre en az 6 karakter olmalidir.", 0, string.Empty, string.Empty, string.Empty);
+        }
+
+        var user = await dbContext.Users
+            .FirstOrDefaultAsync(x => x.Id == userId && !x.IsDeleted && x.IsActive, cancellationToken);
+
+        if (user is null || string.IsNullOrEmpty(oldPassword) || !BCrypt.Net.BCrypt.Verify(oldPassword, user.PasswordHash))
+        {
+            return new AuthResult(false, "Mevcut sifre hatali.", 0, string.Empty, string.Empty, string.Empty);
+        }
+
+        var now = DateTime.UtcNow;
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+        user.UpdatedAt = now;
+
+        // Eski sifreyle acilmis oturumlar yenilenemesin
+        var activeTokens = await dbContext.RefreshTokens
+            .Where(x => x.UserId == userId && !x.IsDeleted && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var token in activeTokens)
+        {
+            token.RevokedAt = now;
+            token.UpdatedAt = now;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new AuthResult(true, null, user.Id, user.FullName, user.Email, user.Role.ToString());
+    }
 }

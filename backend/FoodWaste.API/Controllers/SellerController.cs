@@ -253,14 +253,49 @@ public class SellerController(ISellerService sellerService) : ControllerBase
         return int.TryParse(userIdClaim, out userId);
     }
 
+    private const long MaxImageBytes = 5 * 1024 * 1024;
+
+    private static async Task<string?> DetectImageExtensionAsync(IFormFile file)
+    {
+        var header = new byte[12];
+        await using var stream = file.OpenReadStream();
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+        if (read < header.Length)
+        {
+            return null;
+        }
+
+        if (header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
+        {
+            return ".jpg";
+        }
+
+        if (header.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
+        {
+            return ".png";
+        }
+
+        if (header.AsSpan(0, 4).SequenceEqual("RIFF"u8) && header.AsSpan(8, 4).SequenceEqual("WEBP"u8))
+        {
+            return ".webp";
+        }
+
+        return null;
+    }
+
     [HttpPost("upload-image")]
     public async Task<IActionResult> UploadProductImage(IFormFile file)
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { message = "Dosya secilmedi." });
 
-        if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { message = "Sadece resim dosyalari yuklenebilir." });
+        if (file.Length > MaxImageBytes)
+            return BadRequest(new { message = "Resim en fazla 5 MB olabilir." });
+
+        // Uzanti istemciden alinmaz, dosyanin iceriginden belirlenir.
+        var extension = await DetectImageExtensionAsync(file);
+        if (extension is null)
+            return BadRequest(new { message = "Sadece JPG, PNG veya WEBP yuklenebilir." });
 
         // 1. Resimlerin kaydedileceği klasör yolu
         var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads");
@@ -270,7 +305,7 @@ public class SellerController(ISellerService sellerService) : ControllerBase
             Directory.CreateDirectory(uploadsFolder);
 
         // 3. Dosya adını benzersiz yap (Aynı isimli resimler karışmasın)
-        var fileName = $"{Guid.NewGuid()}{Path.GetExtension(file.FileName)}";
+        var fileName = $"{Guid.NewGuid()}{extension}";
         var filePath = Path.Combine(uploadsFolder, fileName);
 
         // 4. Dosyayı fiziksel olarak kaydet
