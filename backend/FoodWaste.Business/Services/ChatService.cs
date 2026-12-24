@@ -10,10 +10,15 @@ namespace FoodWaste.Business.Services;
 public class ChatService(IConfiguration config, ICustomerService customerService) : IChatService
 {
     private readonly string _apiKey = config["GeminiConfig:ApiKey"] ?? "";
-    private readonly HttpClient _httpClient = new();
+    private static readonly HttpClient HttpClient = new();
 
     public async Task<ChatResponseModel> GetAiResponseAsync(ChatRequestModel request)
     {
+        if (string.IsNullOrWhiteSpace(_apiKey))
+        {
+            return new ChatResponseModel("Asistan henüz yapılandırılmadı.");
+        }
+
         try
         {
             var hasLocation = request.Latitude.HasValue && request.Longitude.HasValue;
@@ -88,15 +93,21 @@ public class ChatService(IConfiguration config, ICustomerService customerService
             var content = new StringContent(jsonRequest, Encoding.UTF8, "application/json");
 
             // KRİTİK NOKTA: Gemini-3-Flash-Preview için v1alpha ve doğru model ismi
-            var response = await _httpClient.PostAsync(
-                $"https://generativelanguage.googleapis.com/v1alpha/models/gemini-3-flash-preview:generateContent?key={_apiKey}", 
-                content);
+            // Anahtar adreste degil baslikta gider; boylece loglara yazilmaz.
+            using var httpRequest = new HttpRequestMessage(
+                HttpMethod.Post,
+                "https://generativelanguage.googleapis.com/v1alpha/models/gemini-3-flash-preview:generateContent")
+            {
+                Content = content
+            };
+            httpRequest.Headers.Add("x-goog-api-key", _apiKey);
+            using var response = await HttpClient.SendAsync(httpRequest);
 
             var jsonResponse = await response.Content.ReadAsStringAsync();
             
             if (!response.IsSuccessStatusCode)
             {
-                return new ChatResponseModel($"Bağlantı Sorunu ({response.StatusCode}): {jsonResponse}");
+                return new ChatResponseModel("Asistan şu anda yanıt veremiyor. Lütfen daha sonra tekrar deneyin.");
             }
 
             // 4. Yanıtı Güvenli Şekilde Ayıklıyoruz
@@ -115,9 +126,9 @@ public class ChatService(IConfiguration config, ICustomerService customerService
 
             return new ChatResponseModel("API'den beklenmedik bir yanıt formatı geldi.");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return new ChatResponseModel($"Sistem Hatası: {ex.Message}");
+            return new ChatResponseModel("Bir hata oluştu. Lütfen daha sonra tekrar deneyin.");
         }
     }
 }

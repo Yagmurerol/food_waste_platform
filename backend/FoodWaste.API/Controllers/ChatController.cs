@@ -1,10 +1,12 @@
 using FoodWaste.Business.Abstractions;
 using FoodWaste.Business.Models.Chat;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FoodWaste.Api.Controllers;
 
 [ApiController]
+[EnableRateLimiting("chat")]
 [Route("api/[controller]")]
 public class ChatController(IChatService chatService) : ControllerBase
 {

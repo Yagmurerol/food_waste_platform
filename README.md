@@ -39,3 +39,18 @@ FoodWaste is a multi-tier platform designed to minimize food waste and enable sa
 * Mitigate supply chain and retail-level food waste through digital coordination.
 * Create a transparent, dependable, and measurable infrastructure for surplus food donation.
 * Apply scalable backend engineering, automated testing, and cross-platform mobile integration to a social impact initiative.
+
+## Kurulum: gizli ayarlar
+
+Anahtarlar repoda tutulmaz. Projeyi çalıştırmadan önce bir kez tanımlayın (`backend/FoodWaste.API` klasöründe):
+
+```bash
+dotnet user-secrets set "Jwt:SecretKey" "en-az-32-karakterlik-rastgele-bir-metin"
+dotnet user-secrets set "GeminiConfig:ApiKey" "gemini-anahtariniz"
+```
+
+Google Maps için `mobile/food_waste_app/android/local.properties` dosyasına şunu ekleyin:
+
+```properties
+MAPS_API_KEY=google-maps-anahtariniz
+```
