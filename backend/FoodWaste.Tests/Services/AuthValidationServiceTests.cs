@@ -15,6 +15,13 @@ public class AuthValidationServiceTests
         Assert.Empty(errors);
     }
 
+    [Theory]
+    [InlineData("abc123")]
+    [InlineData("sadeceharf")]
+    [InlineData("12345678")]
+    public void ValidateRegister_WeakPassword_ReturnsError(string password)
+        => Assert.Single(_service.ValidateRegister("Test User", "test@example.com", password, "Customer"));
+
     [Fact]
     public void ValidateRegister_InvalidRole_ReturnsRoleError()
     {

@@ -7,7 +7,7 @@ namespace FoodWaste.Business.Services;
 public class AuthValidationService : IAuthValidationService
 {
     private static readonly Regex PasswordRegex = new(
-        "^.{6,}$",
+        @"^(?=.*\p{L})(?=.*\d).{8,}$",
         RegexOptions.Compiled);
 
     public IReadOnlyList<string> ValidateRegister(string fullName, string email, string password, string role)
@@ -26,7 +26,7 @@ public class AuthValidationService : IAuthValidationService
 
         if (!IsStrongPassword(password))
         {
-            errors.Add("Sifre en az 6 karakter olmalidir.");
+            errors.Add("Sifre en az 8 karakter olmali, harf ve rakam icermelidir.");
         }
 
         if (!IsValidRegisterRole(role))
@@ -72,7 +72,7 @@ public class AuthValidationService : IAuthValidationService
         }
     }
 
-    private static bool IsStrongPassword(string password)
+    public static bool IsStrongPassword(string password)
     {
         if (string.IsNullOrWhiteSpace(password))
         {
