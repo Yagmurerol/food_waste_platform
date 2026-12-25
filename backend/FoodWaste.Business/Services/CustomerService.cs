@@ -281,7 +281,27 @@ public class CustomerService(FoodWasteDbContext dbContext, INotificationService 
             .ToList();
     }
 
-    public async Task<CustomerOrderDto?> ReserveAsync(int userId, int productId, int quantity, CancellationToken cancellationToken = default)
+    public Task<CustomerOrderDto?> ReserveAsync(int userId, int productId, int quantity, CancellationToken cancellationToken = default)
+        => RetryOnStockConflictAsync(() => TryReserveAsync(userId, productId, quantity, cancellationToken));
+
+    // Urunun RowVersion'i ayni anda gelen iki siparisten birini durdurur. Guncel stokla yeniden denenir;
+    // stok bittiyse musteri hata sayfasi yerine "stok yok" yaniti alir.
+    private async Task<CustomerOrderDto?> RetryOnStockConflictAsync(Func<Task<CustomerOrderDto?>> action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await action();
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 5)
+            {
+                dbContext.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private async Task<CustomerOrderDto?> TryReserveAsync(int userId, int productId, int quantity, CancellationToken cancellationToken)
     {
         if (quantity <= 0)
         {
@@ -333,7 +353,10 @@ public class CustomerService(FoodWasteDbContext dbContext, INotificationService 
             [new CustomerOrderItemDto(product.Id, product.Name, quantity, product.DiscountedPrice)]);
     }
 
-    public async Task<CustomerOrderDto?> CreateOrderAsync(int userId, int productId, int quantity, CancellationToken cancellationToken = default)
+    public Task<CustomerOrderDto?> CreateOrderAsync(int userId, int productId, int quantity, CancellationToken cancellationToken = default)
+        => RetryOnStockConflictAsync(() => TryCreateOrderAsync(userId, productId, quantity, cancellationToken));
+
+    private async Task<CustomerOrderDto?> TryCreateOrderAsync(int userId, int productId, int quantity, CancellationToken cancellationToken)
     {
         if (quantity <= 0)
         {

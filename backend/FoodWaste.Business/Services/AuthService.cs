@@ -88,9 +88,9 @@ public class AuthService(FoodWasteDbContext dbContext) : IAuthService
     }
     public async Task<AuthResult> ChangePasswordAsync(int userId, string oldPassword, string newPassword, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6)
+        if (!AuthValidationService.IsStrongPassword(newPassword))
         {
-            return new AuthResult(false, "Yeni sifre en az 6 karakter olmalidir.", 0, string.Empty, string.Empty, string.Empty);
+            return new AuthResult(false, "Yeni sifre en az 8 karakter olmali, harf ve rakam icermelidir.", 0, string.Empty, string.Empty, string.Empty);
         }
 
         var user = await dbContext.Users

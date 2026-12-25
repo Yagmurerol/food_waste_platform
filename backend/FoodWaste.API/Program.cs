@@ -52,13 +52,15 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowDevelopment", policy =>
+    options.AddPolicy("Default", policy =>
     {
-        policy
-            .AllowAnyOrigin() // Test asamasinda tum cihazlar (emulator vs) erisebilsin
-            .AllowAnyMethod()
-            .AllowAnyHeader();
-            // .AllowCredentials(); // AllowAnyOrigin varken bu kapali olmali
+        policy.AllowAnyMethod().AllowAnyHeader();
+
+        // Mobil uygulama CORS'a tabi degildir; bu ayar yalnizca tarayicidan erisim icindir.
+        if (builder.Environment.IsDevelopment())
+            policy.AllowAnyOrigin();
+        else
+            policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? []);
     });
 });
 
@@ -147,7 +149,7 @@ else
 }
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
-app.UseCors("AllowDevelopment"); // Guncellenen politikayi kullaniyoruz
+app.UseCors("Default");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

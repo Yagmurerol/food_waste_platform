@@ -463,8 +463,10 @@ class _RegisterScreenState extends State<RegisterScreen>
             if (value == null || value.trim().isEmpty) {
               return 'Şifre zorunludur';
             }
-            if (value.length < 6) {
-              return 'Şifre en az 6 karakter olmalıdır';
+            if (value.length < 8 ||
+                !RegExp(r'\p{L}', unicode: true).hasMatch(value) ||
+                !RegExp(r'\d').hasMatch(value)) {
+              return 'En az 8 karakter, harf ve rakam gerekli';
             }
             return null;
           },
