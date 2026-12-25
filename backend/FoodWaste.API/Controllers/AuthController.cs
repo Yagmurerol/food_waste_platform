@@ -1,14 +1,18 @@
+using System.Security.Claims;
 using FoodWaste.API.Contracts.Auth;
 using FoodWaste.API.Common;
 using FoodWaste.API.Services;
 using FoodWaste.Business.Abstractions;
 using FoodWaste.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace FoodWaste.API.Controllers;
 
 [ApiController]
+[EnableRateLimiting("auth")]
 [Route("api/[controller]")]
 public class AuthController(
     IAuthService authService,
@@ -39,6 +43,12 @@ public class AuthController(
         if (!result.IsSuccess)
         {
             return BadRequest(new ApiErrorResponse(result.ErrorMessage ?? "Kayit basarisiz."));
+        }
+
+        // Satici, admin onayindan once oturum acamaz. LoginAsync ile ayni kural.
+        if (result.Role == nameof(Entities.UserRole.Seller))
+        {
+            return Ok(new AuthResponse(result.UserId, result.FullName, result.Email, result.Role, string.Empty));
         }
 
         var token = jwtTokenService.GenerateToken(result.UserId, result.FullName, result.Email, result.Role);
@@ -113,6 +123,24 @@ public class AuthController(
 
         var jwt = jwtTokenService.GenerateToken(user.Id, user.FullName, user.Email, user.Role.ToString());
         return Ok(new AuthResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), jwt, newRefreshToken));
+    }
+
+    [Authorize]
+    [HttpPost("change-password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await authService.ChangePasswordAsync(userId, request.OldPassword, request.NewPassword, cancellationToken);
+        return result.IsSuccess
+            ? NoContent()
+            : BadRequest(new ApiErrorResponse(result.ErrorMessage ?? "Sifre degistirilemedi."));
     }
 
     [HttpPost("logout")]

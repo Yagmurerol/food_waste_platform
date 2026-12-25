@@ -83,6 +83,13 @@ class _RegisterScreenState extends State<RegisterScreen>
         role: isCustomer ? 'Customer' : 'Seller',
       );
 
+      // Satici hesabi admin onayindan sonra acilir; sunucu o zamana kadar oturum vermez.
+      if (auth.token.isEmpty) {
+        if (!mounted) return;
+        _showMessage('Kaydiniz alindi. Hesabiniz onaylaninca giris yapabilirsiniz.');
+        return;
+      }
+
       await AppState.setUser(auth);
 
       if (!mounted) return;
@@ -456,8 +463,10 @@ class _RegisterScreenState extends State<RegisterScreen>
             if (value == null || value.trim().isEmpty) {
               return 'Şifre zorunludur';
             }
-            if (value.length < 6) {
-              return 'Şifre en az 6 karakter olmalıdır';
+            if (value.length < 8 ||
+                !RegExp(r'\p{L}', unicode: true).hasMatch(value) ||
+                !RegExp(r'\d').hasMatch(value)) {
+              return 'En az 8 karakter, harf ve rakam gerekli';
             }
             return null;
           },

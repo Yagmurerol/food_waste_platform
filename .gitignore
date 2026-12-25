@@ -1,0 +1,13 @@
+# Derleme ciktilari
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+
+# Gizli ayarlar
+.env
+local.properties
+appsettings.*.local.json
+
+# Kullanicilarin yukledigi dosyalar
+backend/FoodWaste.API/wwwroot/uploads/

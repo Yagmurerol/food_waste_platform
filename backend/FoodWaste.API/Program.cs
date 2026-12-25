@@ -1,4 +1,5 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using FoodWaste.API.Middleware;
 using FoodWaste.API.Options;
 using FoodWaste.API.Services;
@@ -7,6 +8,7 @@ using FoodWaste.Business.Abstractions;
 using FoodWaste.Business.Services;    
 using FoodWaste.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore; // Bu satırı ekledim
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -50,13 +52,15 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowDevelopment", policy =>
+    options.AddPolicy("Default", policy =>
     {
-        policy
-            .AllowAnyOrigin() // Test asamasinda tum cihazlar (emulator vs) erisebilsin
-            .AllowAnyMethod()
-            .AllowAnyHeader();
-            // .AllowCredentials(); // AllowAnyOrigin varken bu kapali olmali
+        policy.AllowAnyMethod().AllowAnyHeader();
+
+        // Mobil uygulama CORS'a tabi degildir; bu ayar yalnizca tarayicidan erisim icindir.
+        if (builder.Environment.IsDevelopment())
+            policy.AllowAnyOrigin();
+        else
+            policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? []);
     });
 });
 
@@ -84,6 +88,13 @@ builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptio
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("Jwt settings are missing.");
 
+// Anahtar repoda tutulmaz: user-secrets veya Jwt__SecretKey ortam degiskeninden gelir (README, Kurulum).
+if (Encoding.UTF8.GetByteCount(jwtOptions.SecretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Jwt:SecretKey tanimli degil veya 32 bayttan kisa. README'deki Kurulum bolumune bakin.");
+}
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -102,6 +113,18 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+
+// Giris ve sohbet uclari icin IP basina dakikalik sinir (sifre deneme ve kota tuketimine karsi)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        "auth:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+    options.AddPolicy("chat", context => RateLimitPartition.GetFixedWindowLimiter(
+        "chat:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddHostedService<ProductStatusHostedService>();
 builder.Services.AddHostedService<ReservationExpiryHostedService>();
@@ -126,7 +149,8 @@ else
 }
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
-app.UseCors("AllowDevelopment"); // Guncellenen politikayi kullaniyoruz
+app.UseCors("Default");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
