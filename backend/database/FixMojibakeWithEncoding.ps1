@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 $Server = 'foodwastedb.database.windows.net'
 $Database = 'foodwastedb'
 $User = 'foodwastedb'
-$Password = '***REMOVED***'
+$Password = $env:FOODWASTE_DB_PASSWORD
+if (-not $Password) { throw 'FOODWASTE_DB_PASSWORD ortam degiskenini ayarlayin.' }
 
 $ConnectionString = "Server=tcp:$Server,1433;Initial Catalog=$Database;Persist Security Info=False;User ID=$User;Password=$Password;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
 $Connection = New-Object System.Data.SqlClient.SqlConnection
